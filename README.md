@@ -1,70 +1,158 @@
-# Monthly Household Reminder Service (local MVP)
+# Monthly Household Reminder Service
 
-A small, runnable FastAPI project for monthly salary and bill reminders. **No Docker or cloud deployment required.**
+A lightweight **FastAPI-based monthly reminder system** for managing household salaries and recurring bills.
+
+Users can create payees, configure monthly obligations, generate upcoming reminders, track payment status, and automatically cancel pending reminders when an occurrence is marked as paid.
+
+The project is implemented as a locally runnable MVP using **Python, FastAPI, SQLAlchemy, and SQLite**.
+
+- No Docker required.
+- No cloud deployment required.
+- No external notification service required.
+
+## Features
+
+- **User management:** Create and manage users.
+- **Payee management:** Add household service providers such as cooks, cleaners, drivers, and dog walkers.
+- **Recurring obligations:** Create monthly salary and bill reminders.
+- **Flexible reminder schedules:** Configure reminders 3 days before, 1 day before, and on the due date.
+- **Monthly occurrence generation:** Generate upcoming monthly payment occurrences.
+- **Payment tracking:** Mark an occurrence as paid.
+- **Automatic cancellation:** Cancel pending reminders when an occurrence is marked as paid.
+- **Background worker:** Poll due reminders and print notifications to the console.
+- **Input validation:** Validate incoming requests using Pydantic schemas.
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Python | Backend programming |
+| FastAPI | REST API development |
+| SQLAlchemy | ORM and database operations |
+| SQLite | Local database |
+| Pydantic | Request validation |
+| Uvicorn | ASGI server |
+| Pytest | Testing |
+
+## Project Structure
+
+```text
+monthly-reminder-local/
+│
+├── app/
+│   ├── __init__.py
+│   ├── main.py
+│   ├── database.py
+│   ├── models.py
+│   ├── schemas.py
+│   ├── services.py
+│   └── worker.py
+│
+├── tests/
+│   └── test_services.py
+│
+├── requirements.txt
+├── .gitignore
+└── README.md
+```
+
+### Responsibilities
+
+| File | Responsibility |
+|---|---|
+| `main.py` | FastAPI application and API endpoints |
+| `database.py` | SQLAlchemy database configuration and sessions |
+| `models.py` | Database models and relationships |
+| `schemas.py` | Pydantic request and response schemas |
+| `services.py` | Business logic, occurrence generation, and reminder handling |
+| `worker.py` | Background reminder processing |
+| `test_services.py` | Service-level tests |
+
+## Implemented Architecture
+
+The following diagram represents the actual local MVP implementation.
+
+```mermaid
+flowchart TD
+    USER["User / Client"] --> API["FastAPI Application"]
+
+    API --> USERS["User APIs"]
+    API --> PAYEES["Payee APIs"]
+    API --> OBL["Obligation APIs"]
+    API --> SCHED["Scheduler API"]
+    API --> PAID["Mark Occurrence Paid"]
+
+    USERS --> DB[("SQLite Database")]
+    PAYEES --> DB
+    OBL --> DB
+
+    SCHED --> SERVICE["Scheduler Service"]
+    SERVICE --> OCC["Generate Monthly Occurrences"]
+    OCC --> REM["Create Reminder Records"]
+    REM --> DB
+
+    PAID --> STATUS["Update Occurrence Status"]
+    STATUS --> CANCEL["Cancel Pending Reminders"]
+    CANCEL --> DB
+
+    WORKER["Background Worker"] --> DB
+    DB --> DUE["Fetch Due Reminders"]
+    DUE --> CHECK{"Obligation Active and Occurrence Pending?"}
+
+    CHECK -->|Yes| NOTIFY["Print Notification to Console"]
+    CHECK -->|No| SKIP["Skip Reminder"]
+
+    NOTIFY --> SENT["Mark Reminder as Sent"]
+    SENT --> DB
+```
 
 ## Requirements
-- Python 3.10+
-- PowerShell (Windows)
 
-## Run locally
+- Python 3.10 or higher
+- Windows PowerShell
+- Git (optional)
+
+## Run Locally
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/arun2544/Doppel_assignment.git
+cd Doppel_assignment
+```
+
+### 2. Create a virtual environment
+
 ```powershell
 py -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload
 ```
-Open http://127.0.0.1:8000/docs
 
-The app uses SQLite by default so it runs without installing PostgreSQL. To use PostgreSQL later, set `DATABASE_URL` to a SQLAlchemy PostgreSQL URL before starting the app.
+### 3. Activate the environment
 
-## Quick demo in Swagger
-1. `POST /v1/users`:
-```json
-{"name":"Arun","email":"arun@example.com"}
-```
-2. Copy returned `id`. In Swagger, click **Authorize** is not needed; for endpoints requiring a user, use the `X-User-ID` header. Swagger exposes it as a parameter.
-3. `POST /v1/payees`:
-```json
-{"name":"Cook","category":"cook"}
-```
-4. `POST /v1/obligations`:
-```json
-{"title":"Cook monthly salary","amount":5000,"currency":"INR","due_day":28,"payee_id":1,"remind_days_before":[3,1,0]}
-```
-5. `POST /v1/scheduler/run` materializes future monthly occurrences and reminders.
-6. `GET /v1/occurrences` and `GET /v1/reminders` to inspect them.
-7. To demonstrate delivery immediately, temporarily set `due_day` to today's day and `remind_days_before` to `[0]`, create a new obligation, run scheduler, then start worker:
 ```powershell
-python -m app.worker
+.\.venv\Scripts\Activate.ps1
 ```
-8. Mark an occurrence paid with `POST /v1/occurrences/{id}/pay`; pending reminders are cancelled.
 
-## Run worker
-Keep API running in one terminal. Open a second terminal in the same folder, activate `.venv`, then:
+### 4. Install dependencies
+
 ```powershell
-python -m app.worker
+python -m pip install -r requirements.txt
 ```
-Worker polls every 10 seconds and prints notifications to the terminal.
 
-## API overview
-- `POST /v1/users`
-- `POST/GET/DELETE /v1/payees`
-- `POST/GET/PATCH/DELETE /v1/obligations`
-- `POST /v1/scheduler/run` (demo trigger; production scheduler is a separate process)
-- `GET /v1/occurrences`
-- `POST /v1/occurrences/{id}/pay`
-- `GET /v1/reminders`
-- `GET /v1/summary`
-- `GET /health`
+### 5. Start the FastAPI application
 
-## How to explain 1M+ users
-This local app demonstrates the business flow, not a million-user load test. In production:
-- Run multiple stateless FastAPI instances behind a load balancer.
-- Use managed PostgreSQL, indexes, connection pooling, and read replicas for read-heavy endpoints.
-- Run a separate scheduler that claims due jobs in batches. With PostgreSQL, multiple schedulers can coordinate using `FOR UPDATE SKIP LOCKED`.
-- Publish notification jobs to SQS; run horizontally scaled workers that consume messages.
-- Use retries with exponential backoff, a dead-letter queue, and idempotency keys to prevent duplicate notifications.
-- Use SES for email and Firebase Cloud Messaging for push notifications.
-- Monitor API latency, database connections, queue depth, worker lag, and delivery failures.
+```powershell
+python -m uvicorn app.main:app --reload
+```
 
-The local console worker is deliberately simple. SQS, SES, FCM, load balancing and high-availability configuration are production integration points, not active local services.
+The API will be available at:
+
+- Application: http://127.0.0.1:8000
+- Swagger documentation: http://127.0.0.1:8000/docs
+- Health check: http://127.0.0.1:8000/health
+
+SQLite is used by default, so PostgreSQL installation is not required.
+
+## API Documentation
+
+All endpoints are available through
