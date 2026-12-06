@@ -6,9 +6,6 @@ Users can create payees, configure monthly obligations, generate upcoming remind
 
 The project is implemented as a locally runnable MVP using **Python, FastAPI, SQLAlchemy, and SQLite**.
 
-- No Docker required.
-- No cloud deployment required.
-- No external notification service required.
 
 ## Features
 
